@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: boilerplate-app
+  namespace: prod
+  labels:
+    app: boilerplate
+    env: prod
+    tier: frontend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: boilerplate
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: boilerplate
+    spec:
+      serviceAccountName: boilerplate-app-sa
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values:
+                        - boilerplate
+                topologyKey: "kubernetes.io/hostname"
+      containers:
+        - name: app
+          image: europe-west3-docker.pkg.dev/your-project/boilerplate-adaml-repo/app:v1.0.0
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
