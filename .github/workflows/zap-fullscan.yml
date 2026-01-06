@@ -1,0 +1,47 @@
+name: Nightly DAST Scans
+
+on:
+    workflow_dispatch:
+    schedule:
+        - cron: "0 3 * * *" # 3 AM Daily
+
+permissions:
+    contents: read
+    issues: write
+
+jobs:
+    owasp-zap-full-scan:
+        name: OWASP ZAP Full Scan
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Connectivity Check
+              shell: bash
+              run: |
+                  # Ensure the GKE/Tailscale endpoint is up before starting a long scan
+                  STATUS=$(curl -o /dev/null -s -w "%{http_code}" https://staging.tailcf97d7.ts.net/docs/)
+                  if [ $STATUS -ne 200 ]; then
+                    echo "Target is unreachable (HTTP $STATUS). Skipping scan."
+                    exit 1
+                  fi
+
+            - name: Run OWASP ZAP Full Scan
+              uses: zaproxy/action-full-scan@v0.12.0
+              with:
+                  token: ${{ secrets.GITHUB_TOKEN }}
+                  target: "https://staging.tailcf97d7.ts.net/docs/"
+                  issue_title: "Security: Nightly DAST Full Scan Findings - Job ${{ github.run_number }}"
+                  # Senior Tip: Use a configuration file if you need to ignore specific false positives
+                  # rules_file_name: '.zap/rules.tsv'
+
+            - name: Notify Slack on Failure
+              if: failure()
+              uses: rtCamp/action-slack-notify@v2
+              env:
+                  SLACK_CHANNEL: "#security-alerts"
+                  SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+                  SLACK_TITLE: "🚨 DAST Scan Failure"
+                  SLACK_MESSAGE: "Nightly Full Scan found vulnerabilities or failed to run. Check GitHub Issues."
+                  SLACK_COLOR: "danger"
