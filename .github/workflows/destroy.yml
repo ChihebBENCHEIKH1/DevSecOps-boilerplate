@@ -1,0 +1,51 @@
+name: Terraform Destroy
+
+on:
+    workflow_dispatch:
+        inputs:
+            stage:
+                description: "Environment to destroy"
+                required: true
+                default: "dev"
+                type: choice
+                options:
+                    - dev
+                    - prod
+
+env:
+    GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+    GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    TFSTATE_BUCKET: ${{ secrets.GCP_TFSTATE_BUCKET }}
+    TFSTATE_PREFIX: ${{ secrets.GCP_TFSTATE_PREFIX }}
+    GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+    CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+    CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+    TAILSCALE_CLIENT_ID: ${{ secrets.TAILSCALE_CLIENT_ID }}
+    TAILSCALE_CLIENT_SECRET: ${{ secrets.TAILSCALE_CLIENT_SECRET }}
+    CROWDSEC_ENROLL_KEY: ${{ secrets.CROWDSEC_ENROLL_KEY }}
+
+jobs:
+    terraform-destroy:
+        runs-on: ubuntu-latest
+        name: Terraform Destroy
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Terraform Destroy
+              id: terraform-destroy
+              uses: ./.github/actions/terraform-destroy
+              with:
+                  gcp-project-id: ${{ env.GCP_PROJECT_ID }}
+                  gcp-service-account-key: ${{ env.GCP_SA_KEY }}
+                  tfstate-bucket: ${{ env.TFSTATE_BUCKET }}
+                  tfstate-prefix: ${{ env.TFSTATE_PREFIX }}
+                  stage: ${{ github.event.inputs.stage }}
+                  GRAFANA_ADMIN_PASSWORD: ${{ env.GRAFANA_ADMIN_PASSWORD }}
+                  CLOUDFLARE_ZONE_ID: ${{ env.CLOUDFLARE_ZONE_ID }}
+                  CLOUDFLARE_API_TOKEN: ${{ env.CLOUDFLARE_API_TOKEN }}
+                  SLACK_WEBHOOK: ${{ env.SLACK_WEBHOOK }}
+                  TAILSCALE_CLIENT_ID: ${{ env.TAILSCALE_CLIENT_ID }}
+                  TAILSCALE_CLIENT_SECRET: ${{ env.TAILSCALE_CLIENT_SECRET }}
+                  CROWDSEC_ENROLL_KEY: ${{ env.CROWDSEC_ENROLL_KEY }}

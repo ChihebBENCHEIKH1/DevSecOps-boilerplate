@@ -1,0 +1,108 @@
+# Note: continue-on-error is avoided in favor of always() to ensure
+# comprehensive security feedback even if one scanner finds a bug.
+
+name: Test Pipeline
+
+on:
+    pull_request:
+        branches:
+            - main
+            - dev
+
+jobs:
+    test-app:
+        runs-on: ubuntu-latest
+        name: Test Application
+        outputs:
+            message: ${{ steps.summary.outputs.msg }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  ref: ${{ github.head_ref }}
+
+            - name: Bandit Security Linting (Static Analysis)
+              id: bandit
+              if: always()
+              uses: tj-actions/bandit@v5.1
+              with:
+                  options: "-l" # Focus on high-severity security issues
+
+            - name: Trufflehog Secret Scanning
+              id: trufflehog
+              if: always()
+              uses: trufflehog/trufflehog-actions-scan@v1.0.0 # Updated to stable v1
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v3
+
+            - name: Build Local Image for Scanning
+              id: build
+              uses: docker/build-push-action@v5
+              with:
+                  context: .
+                  file: ./Dockerfile
+                  push: false
+                  tags: localhost/app:test
+                  load: true # Important: this makes the image available to the Grype step
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+
+            - name: Grype Container Vulnerability Scanning
+              id: grype
+              if: always()
+              uses: anchore/scan-action@v3
+              with:
+                  image: "localhost/app:test"
+                  fail-build: true
+                  severity-cutoff: "critical"
+
+            - name: Start Services (Docker Compose)
+              if: always()
+              run: make run
+
+            - name: Flake8 Linting (Code Quality)
+              id: lint
+              if: always()
+              run: make lint
+
+            - name: Run Pytest Suite
+              id: tests
+              if: always()
+              run: make test
+
+            - name: Cleanup Services
+              if: always()
+              run: make clean
+
+            - name: Generate Summary Message
+              id: summary
+              if: always()
+              shell: bash
+              run: |
+                  MSG="Results:
+                  - Bandit: ${{ steps.bandit.outcome }}
+                  - Trufflehog: ${{ steps.trufflehog.outcome }}
+                  - Grype: ${{ steps.grype.outcome }}
+                  - Linting: ${{ steps.lint.outcome }}
+                  - Unit Tests: ${{ steps.tests.outcome }}"
+                  echo "msg<<EOF" >> $GITHUB_OUTPUT
+                  echo "$MSG" >> $GITHUB_OUTPUT
+                  echo "EOF" >> $GITHUB_OUTPUT
+
+    notify-slack:
+        needs: test-app
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Slack Notification
+              uses: rtCamp/action-slack-notify@v2
+              env:
+                  SLACK_CHANNEL: "#qa"
+                  SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+                  SLACK_USERNAME: "QA Bot"
+                  SLACK_MESSAGE: ${{ needs.test-app.outputs.message }}
+                  # Logic: If any step outcome contains 'failure', mark as danger
+                  SLACK_COLOR: ${{ contains(needs.test-app.outputs.message, 'failure') && 'danger' || 'good' }}
+                  SLACK_TITLE: "Test Suite Results: ${{ github.event.pull_request.title }}"

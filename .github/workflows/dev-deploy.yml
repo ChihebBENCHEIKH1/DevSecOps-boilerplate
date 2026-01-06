@@ -1,0 +1,123 @@
+name: Deploy Development Resources to GKE
+
+on:
+    push:
+        branches:
+            - dev
+
+env:
+    GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+    GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    GCP_REGION: ${{ secrets.GCP_REGION }}
+    GKE_CLUSTER_NAME: ${{ secrets.GKE_CLUSTER_NAME }}
+    GAR_REPOSITORY: ${{ secrets.GAR_REPOSITORY }}
+    IMAGE_NAME: "fastapi-app"
+    SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+
+jobs:
+    deploy:
+        name: Deploy API
+        runs-on: ubuntu-latest
+        outputs:
+            message: ${{ steps.verify-deployment.outputs.status }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Check for Changes
+              id: find_changes
+              run: |
+                  # Only deploy if changes are detected in the 'app' directory
+                  if [ -z "$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} -- app)" ]; then
+                    echo "deploy=false" >> $GITHUB_ENV
+                  else
+                    echo "deploy=true" >> $GITHUB_ENV
+                  fi
+
+            - name: Build and Push to Google Artifact Registry
+              id: build-push-image
+              uses: ./.github/actions/build-push-image
+              with:
+                  gcp-project-id: ${{ env.GCP_PROJECT_ID }}
+                  gcp-service-account-key: ${{ env.GCP_SA_KEY }}
+                  gcp-region: ${{ env.GCP_REGION }}
+                  repository-name: ${{ env.GAR_REPOSITORY }}
+                  image-name: ${{ env.IMAGE_NAME }}
+                  stage: "dev"
+                  buildable: ${{ env.deploy }}
+
+            - name: Authenticate to GCP
+              if: ${{ env.deploy != 'false' }}
+              uses: google-github-actions/auth@v2
+              with:
+                  credentials_json: ${{ env.GCP_SA_KEY }}
+
+            - name: Get GKE Credentials
+              if: ${{ env.deploy != 'false' }}
+              uses: google-github-actions/get-gke-credentials@v2
+              with:
+                  cluster_name: ${{ env.GKE_CLUSTER_NAME }}
+                  location: ${{ env.GCP_REGION }}
+
+            - name: Deploy to GKE
+              working-directory: ./k8s
+              env:
+                  IMAGE: ${{ steps.build-push-image.outputs.image }}
+                  STAGE: "dev"
+              run: |
+                  if [ "${{ env.deploy }}" != "false" ]; then
+                    # Senior Practice: Dynamic image replacement in manifests
+                    sed -i "s|{{IMAGE}}|${IMAGE}|g" ${STAGE}/deployment.yaml
+                    kubectl apply -f ${STAGE}
+                  fi
+
+            - name: Verify Deployment
+              id: verify-deployment
+              env:
+                  STAGE: "dev"
+              shell: bash
+              run: |
+                  if [ "${{ env.deploy }}" != "false" ]; then
+                    kubectl rollout status deployment/app -n ${STAGE} --timeout=5m
+                    if [ $? -eq 0 ]; then
+                      echo "status=DEV GKE Deployment successful!" >> $GITHUB_OUTPUT
+                    else
+                      echo "status=DEV GKE Deployment failed!" >> $GITHUB_OUTPUT
+                      exit 1
+                    fi
+                  else
+                    echo "status=No changes to deploy on DEV" >> $GITHUB_OUTPUT
+                  fi
+
+            - name: ZAP Baseline Scan
+              # Only run ZAP if a deployment actually happened
+              if: ${{ env.deploy != 'false' }}
+              uses: zaproxy/action-baseline@v0.13.0
+              with:
+                  token: ${{ secrets.GIT_TOKEN }}
+                  # Updated to your GKE/Tailscale URL
+                  target: "https://staging.tailcf97d7.ts.net/docs/"
+
+            - name: Rollback on Security Failure
+              if: failure() && env.deploy != 'false'
+              env:
+                  STAGE: "dev"
+              shell: bash
+              run: |
+                  kubectl rollout undo deployment/app -n ${STAGE}
+                  echo "status=Rollback triggered: ZAP Scan failed on DEV" >> $GITHUB_OUTPUT
+
+    notify-slack:
+        needs: deploy
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - uses: rtCamp/action-slack-notify@v2
+              env:
+                  SLACK_CHANNEL: "#deployments"
+                  SLACK_WEBHOOK: ${{ env.SLACK_WEBHOOK }}
+                  SLACK_USERNAME: "GKE Deployer"
+                  SLACK_MESSAGE: ${{ needs.deploy.outputs.message }}
+                  SLACK_COLOR: ${{ contains(needs.deploy.outputs.message, 'successful') && 'good' || 'danger' }}
