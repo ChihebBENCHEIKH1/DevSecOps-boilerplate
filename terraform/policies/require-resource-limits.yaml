@@ -1,0 +1,26 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-resource-limits
+spec:
+  validationFailureAction: enforce
+  rules:
+    - name: enforce-resource-quotas
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - prod
+                - dev
+      validate:
+        message: "Resource limits are required. Max: 2 vCPU and 1Gi Memory."
+        foreach:
+          - list: "request.object.spec.containers"
+            element:
+              pattern:
+                resources:
+                  limits:
+                    cpu: "<=2"
+                    memory: "<=1Gi"

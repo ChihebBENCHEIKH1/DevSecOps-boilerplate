@@ -1,0 +1,24 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-nodeport-service
+  annotations:
+    policies.kyverno.io/description: "Forces the use of internal ClusterIP or Cloud Load Balancers for security."
+spec:
+  validationFailureAction: enforce
+  background: true
+  rules:
+    - name: validate-service-type
+      match:
+        any:
+          - resources:
+              kinds:
+                - Service
+              namespaces:
+                - dev
+                - prod
+      validate:
+        message: "NodePort services are prohibited. Use 'LoadBalancer' for external access or 'ClusterIP' for internal traffic."
+        pattern:
+          spec:
+            type: "!(NodePort)"

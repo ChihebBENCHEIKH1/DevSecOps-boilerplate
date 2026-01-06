@@ -1,0 +1,26 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: enforce-secure-image-registry
+  annotations:
+    policies.kyverno.io/description: "Ensures images use specific tags and originate from approved Google Artifact Registry."
+spec:
+  validationFailureAction: enforce
+  background: true
+  rules:
+    - name: disallow-latest-and-unapproved-registry
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - dev
+                - prod
+      validate:
+        message: "Image {{ element.image }} is rejected. You must use a specific version tag (not :latest) and pull from your project's Artifact Registry (*-docker.pkg.dev)."
+        foreach:
+          - list: "request.object.spec.containers"
+            element:
+              pattern:
+                image: "*pkg.dev/*:!latest"

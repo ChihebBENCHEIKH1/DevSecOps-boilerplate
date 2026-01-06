@@ -1,0 +1,23 @@
+admissionController:
+  replicas: 3
+  createSelfSignedCert: true
+config:
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-public
+            - kube-node-lease
+            - gke-connect
+            - gke-managed-cim
+            - gatekeeper-system
+            - kyverno
+            - monitoring
+            - falco
+            - crowdsec
+            - nginx-ingress
+            - tailscale
+            - cert-manager

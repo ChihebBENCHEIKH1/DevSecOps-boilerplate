@@ -1,0 +1,32 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-default-namespace
+  annotations:
+    policies.kyverno.io/description: "Enforces organizational hierarchy by banning the default namespace."
+spec:
+  validationFailureAction: enforce
+  rules:
+    - name: validate-namespace
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+                - Deployment
+                - Service
+                - ConfigMap
+                - Secret
+      validate:
+        message: "Creation of resources in the 'default' namespace is prohibited. Use 'dev', 'prod', or 'monitoring'."
+        preconditions:
+          all:
+            - key: "{{ request.namespace }}"
+              operator: Equals
+              value: "default"
+        deny:
+          conditions:
+            all:
+              - key: "{{ request.operation }}"
+                operator: In
+                value: ["CREATE"]

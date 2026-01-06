@@ -1,0 +1,24 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-pod-probes
+spec:
+  validationFailureAction: enforce
+  rules:
+    - name: require-health-checks
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - prod
+                - dev
+      validate:
+        message: "All containers must have liveness and readiness probes to ensure GKE high availability."
+        foreach:
+          - list: "request.object.spec.containers"
+            element:
+              pattern:
+                readinessProbe: {}
+                livenessProbe: {}

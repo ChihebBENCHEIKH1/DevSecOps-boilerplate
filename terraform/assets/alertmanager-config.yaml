@@ -1,0 +1,23 @@
+additionalPrometheusRulesMap:
+  alerts-config:
+    groups:
+      - name: gke-resource-alerts
+        rules:
+          - alert: HighRequestRate
+            expr: rate(http_requests_total{job="web_server"}[5m]) > 100
+            for: 1m
+            labels:
+              severity: critical
+              provider: gcp
+            annotations:
+              summary: High request rate on GKE web server
+              description: "Instance {{ $labels.instance }} in project {{ $labels.project_id }} is under high load (>100 req/min)."
+          - alert: HighCPULoad
+            expr: node_load1 / count by (instance) (node_cpu_seconds_total{mode="idle"}) > 0.8
+            for: 5m
+            labels:
+              severity: warning
+              tier: infrastructure
+            annotations:
+              summary: High CPU load on GKE Node
+              description: "Node {{ $labels.instance }} has CPU load >80% for the last 5 minutes."

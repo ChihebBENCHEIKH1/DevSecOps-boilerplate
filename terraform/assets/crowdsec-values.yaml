@@ -1,0 +1,67 @@
+container_runtime: containerd
+
+lapi:
+  resources:
+    requests:
+      cpu: 150m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  persistentVolume:
+    data:
+      enabled: false
+    config:
+      enabled: false
+
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      namespace: monitoring
+
+  env:
+    - name: ENROLL_KEY
+      valueFrom:
+        secretKeyRef:
+          name: crowdsec-enroll-key
+          key: ENROLL_KEY
+    - name: ENROLL_INSTANCE_NAME
+      value: "gke-${var.project_name}-cluster"
+    - name: ENROLL_TAGS
+      value: "gcp gke k8s security"
+    - name: BOUNCER_KEY_nginx
+      valueFrom:
+        secretKeyRef:
+          name: crowdsec-bouncer-key
+          key: BOUNCER_KEY_nginx
+
+agent:
+  acquisition:
+    - namespace: nginx-ingress
+      podName: nginx-ingress-controller-*
+      program: nginx
+
+  env:
+    - name: COLLECTIONS
+      value: "crowdsecurity/nginx crowdsecurity/base-http-scenarios"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      namespace: monitoring
+
+prometheus:
+  enabled: true
+  level: full
+  listen_addr: "0.0.0.0"
+  listen_port: 6060

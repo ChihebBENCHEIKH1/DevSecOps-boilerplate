@@ -1,0 +1,24 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-to-google-registry
+spec:
+  validationFailureAction: enforce
+  background: true
+  rules:
+    - name: validate-registry-source
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - dev
+                - prod
+      validate:
+        message: "Images must originate from the approved Artifact Registry (*-docker.pkg.dev)."
+        foreach:
+          - list: "request.object.spec.containers"
+            element:
+              pattern:
+                image: "*-docker.pkg.dev/*"

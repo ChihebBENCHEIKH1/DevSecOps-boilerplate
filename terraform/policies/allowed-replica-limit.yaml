@@ -1,0 +1,25 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: enforce-max-replicas
+  annotations:
+    policies.kyverno.io/description: "Prevents runaway costs in GKE by limiting total replicas per deployment."
+spec:
+  validationFailureAction: enforce
+  background: true
+  rules:
+    - name: check-replica-count
+      match:
+        any:
+          - resources:
+              kinds:
+                - Deployment
+                - StatefulSet
+              namespaces:
+                - dev
+                - prod
+      validate:
+        message: "Scaling beyond 6 replicas is restricted. Please use HPA or request a quota increase for ${request.object.metadata.name}."
+        pattern:
+          spec:
+            (replicas): "<=6"

@@ -1,0 +1,25 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-privileged-containers
+spec:
+  validationFailureAction: enforce
+  background: true
+  rules:
+    - name: check-privileged-mode
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - prod
+                - dev
+      validate:
+        message: "Privileged mode is a critical security risk and is disabled in this cluster."
+        foreach:
+          - list: "request.object.spec.containers"
+            element:
+              pattern:
+                =(securityContext):
+                  =(privileged): false
