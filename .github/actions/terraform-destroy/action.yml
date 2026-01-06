@@ -1,0 +1,70 @@
+name: Terraform Destroy
+description: "Destroys Terraform configuration on GCP"
+
+inputs:
+  gcp-project-id:
+    description: "GCP Project ID"
+    required: true
+  gcp-service-account-key:
+    description: "GCP Service Account Key (JSON)"
+    required: true
+  tfstate-bucket:
+    description: "GCS bucket for Terraform state"
+    required: true
+  tfstate-prefix:
+    description: "GCS prefix (folder) for the state file"
+    required: true
+  stage:
+    description: "Deployment stage (dev/prod)"
+    required: true
+  GRAFANA_ADMIN_PASSWORD:
+    description: "Grafana admin password"
+    required: true
+  CLOUDFLARE_ZONE_ID:
+    description: "Cloudflare Zone ID"
+    required: true
+  CLOUDFLARE_API_TOKEN:
+    description: "Cloudflare API Token"
+    required: true
+  SLACK_WEBHOOK:
+    description: "Slack Webhook"
+    required: true
+  TAILSCALE_CLIENT_ID:
+    description: "Tailscale Client ID"
+    required: true
+  TAILSCALE_CLIENT_SECRET:
+    description: "Tailscale Client Secret"
+    required: true
+  CROWDSEC_ENROLL_KEY:
+    description: "CrowdSec Enroll Key"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Authenticate to GCP
+      uses: google-github-actions/auth@v2
+      with:
+        credentials_json: ${{ inputs.gcp-service-account-key }}
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Terraform Destroy
+      env:
+        TF_VAR_gcp_project_id: ${{ inputs.gcp-project-id }}
+        TF_VAR_GRAFANA_ADMIN_PASSWORD: ${{ inputs.GRAFANA_ADMIN_PASSWORD }}
+        TF_VAR_CLOUDFLARE_ZONE_ID: ${{ inputs.CLOUDFLARE_ZONE_ID }}
+        TF_VAR_CLOUDFLARE_API_TOKEN: ${{ inputs.CLOUDFLARE_API_TOKEN }}
+        TF_VAR_SLACK_WEBHOOK: ${{ inputs.SLACK_WEBHOOK }}
+        TF_VAR_TAILSCALE_CLIENT_ID: ${{ inputs.TAILSCALE_CLIENT_ID }}
+        TF_VAR_TAILSCALE_CLIENT_SECRET: ${{ inputs.TAILSCALE_CLIENT_SECRET }}
+        TF_VAR_CROWDSEC_ENROLL_KEY: ${{ inputs.CROWDSEC_ENROLL_KEY }}
+      uses: dflook/terraform-destroy@v1
+      with:
+        path: ./terraform
+        var_file: ./terraform/stages/${{ inputs.stage }}.tfvars
+        # Updated for GCS backend syntax
+        backend_config: >
+          bucket=${{ inputs.tfstate-bucket }},
+          prefix=${{ inputs.tfstate-prefix }}

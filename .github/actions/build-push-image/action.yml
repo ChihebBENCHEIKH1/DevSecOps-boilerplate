@@ -1,0 +1,85 @@
+name: Build and push image
+description: "Builds and pushes a Docker image to Google Artifact Registry"
+
+inputs:
+  gcp-project-id:
+    description: "GCP Project ID"
+    required: true
+  gcp-service-account-key:
+    description: "GCP Service Account Key (JSON)"
+    required: true
+  gcp-region:
+    description: "GCP Region (e.g., europe-west3)"
+    required: true
+  repository-name:
+    description: "Artifact Registry Repository Name"
+    required: true
+  image-name:
+    description: "Name of the image"
+    required: true
+  dockerfile:
+    description: "Path to Dockerfile"
+    required: true
+    default: "./Dockerfile"
+  stage:
+    description: "Deployment stage (dev/prod)"
+    required: true
+  buildable:
+    description: "Whether the image should be built and pushed"
+    required: true
+    default: "true"
+
+outputs:
+  image:
+    description: "Full Docker image URI"
+    value: ${{ steps.image-uri.outputs.full_tag }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Docker Buildx
+      if: ${{ inputs.buildable == 'true' }}
+      uses: docker/setup-buildx-action@v3
+      with:
+        version: latest
+
+    - name: Authenticate to GCP
+      if: ${{ inputs.buildable == 'true' }}
+      uses: google-github-actions/auth@v2
+      with:
+        credentials_json: ${{ inputs.gcp-service-account-key }}
+
+    - name: Set up Cloud SDK
+      if: ${{ inputs.buildable == 'true' }}
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Configure Docker for Artifact Registry
+      if: ${{ inputs.buildable == 'true' }}
+      shell: bash
+      run: |
+        gcloud auth configure-docker ${{ inputs.gcp-region }}-docker.pkg.dev --quiet
+
+    - name: Generate Image URI
+      if: ${{ inputs.buildable == 'true' }}
+      id: image-uri
+      shell: bash
+      run: |
+        # Format: REGION-docker.pkg.dev/PROJECT_ID/REPO_NAME/IMAGE_NAME
+        BASE_TAG="${{ inputs.gcp-region }}-docker.pkg.dev/${{ inputs.gcp-project-id }}/${{ inputs.repository-name }}/${{ inputs.image-name }}"
+        FULL_TAG="$BASE_TAG:${{ inputs.stage }}-${{ github.sha }}"
+        echo "base_tag=$BASE_TAG" >> $GITHUB_OUTPUT
+        echo "full_tag=$FULL_TAG" >> $GITHUB_OUTPUT
+
+    - name: Build and Push Image
+      if: ${{ inputs.buildable == 'true' }}
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        push: true
+        file: ${{ inputs.dockerfile }}
+        tags: |
+          ${{ steps.image-uri.outputs.base_tag }}:latest
+          ${{ steps.image-uri.outputs.base_tag }}:${{ github.sha }}
+          ${{ steps.image-uri.outputs.full_tag }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
