@@ -49,17 +49,58 @@ variable "dns_name" {
   type        = string
 }
 
-variable "GRAFANA_ADMIN_PASSWORD" { type = string; sensitive = true }
-variable "CLOUDFLARE_TOKEN"       { type = string; sensitive = true }
-variable "CLOUDFLARE_API_TOKEN"   { type = string; sensitive = true }
-variable "TAILSCALE_CLIENT_SECRET" { type = string; sensitive = true }
-variable "CROWDSEC_ENROLL_KEY"    { type = string; sensitive = true }
-variable "SLACK_WEBHOOK"          { type = string; sensitive = true }
+variable "GRAFANA_ADMIN_PASSWORD" {
+  type      = string
+  sensitive = true
+}
+variable "CLOUDFLARE_TOKEN" {
+  type      = string
+  sensitive = true
+}
+variable "CLOUDFLARE_API_TOKEN" {
+  type      = string
+  sensitive = true
+}
+variable "TAILSCALE_CLIENT_SECRET" {
+  type      = string
+  sensitive = true
+}
+variable "CROWDSEC_ENROLL_KEY" {
+  type      = string
+  sensitive = true
+}
+variable "SLACK_WEBHOOK" {
+  type      = string
+  sensitive = true
+}
 
-variable "CLOUDFLARE_ZONE_ID"     { type = string }
-variable "CLOUDFLARE_EMAIL"       { type = string }
+variable "CLOUDFLARE_ZONE_ID" { type = string }
+variable "CLOUDFLARE_EMAIL" { type = string }
 
-variable "slack_channel"          { type = string; default = "#alerts-security" }
-variable "slack_username"         { type = string; default = "Falco-Bot" }
-variable "slack_icon"             { type = string; default = ":wolf:" }
-variable "tailnet"                { type = string; description = "Tailscale Tailnet name (e.g., example.ts.net)" }
+variable "slack_channel" {
+  type    = string
+  default = "#alerts-security"
+}
+variable "slack_username" {
+  type    = string
+  default = "Falco-Bot"
+}
+variable "slack_icon" {
+  type    = string
+  default = ":wolf:"
+}
+variable "tailnet" {
+  type        = string
+  description = "Tailscale Tailnet name (e.g., example.ts.net)"
+}
+
+variable "cluster_name" {
+  type        = string
+  description = "Name of the GKE cluster."
+}
+
+
+variable "TAILSCALE_CLIENT_ID" {
+  type      = string
+  sensitive = true
+}

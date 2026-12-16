@@ -1,8 +1,8 @@
 resource "google_storage_bucket" "loki_storage" {
-  name     = "${var.project_id}-loki-data"
-  location = var.region
+  name          = "${var.project_id}-loki-data"
+  location      = var.region
   force_destroy = true
-  
+
   lifecycle_rule {
     condition { age = 30 }
     action { type = "Delete" }
@@ -24,7 +24,7 @@ resource "helm_release" "prometheus_operator" {
   values = [
     yamlencode({
       grafana = {
-        enabled = true
+        enabled       = true
         adminPassword = var.GRAFANA_ADMIN_PASSWORD
         sidecar = {
           datasources = { enabled = true, label = "grafana_datasource" }
@@ -37,8 +37,8 @@ resource "helm_release" "prometheus_operator" {
           storageSpec = {
             volumeClaimTemplate = {
               spec = {
-                storageClassName = "standard-rwo" 
-                resources = { requests = { storage = "20Gi" } }
+                storageClassName = "standard-rwo"
+                resources        = { requests = { storage = "20Gi" } }
               }
             }
           }
@@ -62,6 +62,6 @@ resource "helm_release" "loki" {
     name  = "loki.storage.gcs.bucket_name"
     value = google_storage_bucket.loki_storage.name
   }
-  
+
   depends_on = [google_storage_bucket.loki_storage]
 }

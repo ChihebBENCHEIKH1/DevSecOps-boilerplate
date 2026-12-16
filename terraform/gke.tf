@@ -33,7 +33,7 @@ resource "google_container_node_pool" "primary_nodes" {
   name       = "main-pool"
   location   = var.region
   cluster    = google_container_cluster.primary.name
-  node_count = 1 
+  node_count = 1
 
   autoscaling {
     min_node_count = 1
@@ -46,7 +46,7 @@ resource "google_container_node_pool" "primary_nodes" {
   }
 
   node_config {
-    preemptible  = false 
+    preemptible  = false
     machine_type = "e2-standard-4"
 
     service_account = google_service_account.gke_sa.email

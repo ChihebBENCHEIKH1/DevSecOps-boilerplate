@@ -3,5 +3,5 @@
 *.tfstate
 *.tfstate.backup
 *.info
-.terraform.lock.hcl
 crash.log
+!.terraform.lock.hcl

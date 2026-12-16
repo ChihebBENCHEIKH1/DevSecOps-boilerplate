@@ -3,10 +3,10 @@ resource "google_compute_global_address" "ingress_ip" {
 }
 
 resource "helm_release" "nginx-ingress-controller" {
-  name       = "nginx-ingress-controller"
-  repository = "https://charts.bitnami.com/bitnami"
-  chart      = "nginx-ingress-controller"
-  namespace  = "nginx-ingress"
+  name             = "nginx-ingress-controller"
+  repository       = "https://charts.bitnami.com/bitnami"
+  chart            = "nginx-ingress-controller"
+  namespace        = "nginx-ingress"
   create_namespace = true
 
   set {
@@ -50,7 +50,7 @@ resource "kubernetes_ingress_v1" "prod-ingress" {
       host = var.dns_name
       http {
         path {
-          path = "/*"
+          path      = "/*"
           path_type = "ImplementationSpecific"
           backend {
             service {

@@ -8,7 +8,7 @@ resource "cloudflare_record" "app" {
   name    = var.dns_name
   # Point to the static IP reserved below
   content = google_compute_address.ingress_ip.address
-  type    = "A" 
+  type    = "A"
   proxied = true
 
   depends_on = [google_compute_address.ingress_ip]

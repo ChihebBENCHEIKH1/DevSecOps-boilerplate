@@ -8,7 +8,7 @@ resource "google_compute_firewall" "allow_web" {
   }
 
   source_ranges = ["0.0.0.0/0"]
-  target_tags   = ["gke-node"] 
+  target_tags   = ["gke-node"]
 }
 
 resource "google_compute_firewall" "allow_health_checks" {

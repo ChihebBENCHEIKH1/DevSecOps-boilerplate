@@ -31,7 +31,7 @@ resource "kubernetes_secret" "cloudflare_api_token" {
 }
 
 resource "kubectl_manifest" "cluster_issuer" {
-  yaml_body = <<YAML
+  yaml_body  = <<YAML
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:

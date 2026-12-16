@@ -9,7 +9,7 @@ resource "helm_release" "tailscale_operator" {
   repository       = "https://pkgs.tailscale.com/helmcharts"
   chart            = "tailscale-operator"
   namespace        = kubernetes_namespace.tailscale.metadata[0].name
-  create_namespace = false 
+  create_namespace = false
 
   set {
     name  = "oauth.clientId"

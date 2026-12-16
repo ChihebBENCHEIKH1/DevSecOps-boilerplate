@@ -8,7 +8,7 @@ resource "helm_release" "falco" {
 
   set {
     name  = "driver.kind"
-    value = "ebpf" 
+    value = "ebpf"
   }
 
   set {

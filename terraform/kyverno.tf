@@ -15,7 +15,7 @@ resource "helm_release" "kyverno" {
 }
 
 resource "kubectl_manifest" "restrict_container_registry" {
-  yaml_body = <<YAML
+  yaml_body  = <<YAML
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -41,7 +41,7 @@ YAML
 }
 
 resource "kubectl_manifest" "disallow_lb_service" {
-  yaml_body = <<YAML
+  yaml_body  = <<YAML
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
