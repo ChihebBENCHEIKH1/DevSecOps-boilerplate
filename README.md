@@ -1,80 +1,40 @@
-# GKE Hardened Reference Architecture (Production Baseline)
+# FastAPI on GKE
 
 [![Infrastructure](https://img.shields.io/badge/Infrastructure-Terraform-blueviolet)](https://www.terraform.io/)
 [![Orchestration](https://img.shields.io/badge/Orchestration-GKE-blue)](https://cloud.google.com/kubernetes-engine)
 [![Security](https://img.shields.io/badge/Security-Falco%20%2B%20CrowdSec-green)](https://falco.org/)
 
-This repository contains a production-grade, security-hardened deployment of a FastAPI application on **Google Kubernetes Engine (GKE)**. 
+This reference configuration provisions regional GKE with VPC-native networking and Workload Identity. Terraform also describes the Artifact Registry, ingress, Kubernetes policies and monitoring.
 
-Originally developed as an AWS EKS boilerplate, this project represents a significant architectural evolution. I re-engineered the stack to leverage GCP-native performance features and eBPF-based security monitoring, moving beyond basic cloud setups into a specialized **Internal Developer Platform (IDP)**.
+## Verify the configuration
 
----
-
-## 🏗 Architectural Evolution (AWS to GCP)
-
-The transition from AWS to GCP involved a complete re-design of the networking and security layers to meet "Senior" infrastructure standards:
-
-* **VPC-Native Networking:** I implemented GKE Alias IP ranges, moving away from overlay networks. This allows Pods to be natively routable within the VPC, improving latency and enabling direct integration with GCP Cloud Firewalls.
-* **eBPF Runtime Security:** Since GCP’s **Container-Optimized OS (COS)** restricts traditional kernel modules, I refactored **Falco** to utilize the **eBPF driver**. This provides deep syscall visibility without compromising the host kernel.
-* **Workload Identity:** Replaced long-lived IAM Access Keys with **GKE Workload Identity**. Kubernetes Service Accounts (KSA) are now bound to GCP IAM Roles, ensuring the application follows the principle of least privilege.
-* **Cost-Optimized Logging:** Refactored the **Loki** storage backend to use **Google Cloud Storage (GCS)** instead of high-cost Persistent Disks, providing durable, infinite log retention at a fraction of the cost.
-
----
-
-## 🛠 Tech Stack & Tools
-
-| Layer | Tooling |
-| :--- | :--- |
-| **Cloud Provider** | Google Cloud Platform (GCP) |
-| **Infrastructure** | Terraform (HCL) |
-| **Orchestration** | GKE (Regional Cluster, VPC-Native) |
-| **Security** | Falco (eBPF), CrowdSec, Kyverno Policy Engine |
-| **Networking** | Cloudflare (WAF/DNS), Nginx Ingress, Tailscale VPN |
-| **CI/CD** | GitHub Actions, Docker Buildx |
-| **Monitoring** | Prometheus, Grafana, Loki (GCS-backed) |
-
----
-
-## 🔐 Governance & Policy Enforcement
-
-I utilized **Kyverno** as a Cluster Admission Controller to enforce organizational standards automatically:
-
-* **Registry Lockdown:** Only images from my private **Google Artifact Registry** (`*-docker.pkg.dev`) are permitted.
-* **Resource Quotas:** Mandatory CPU/Memory limits and health probes (Liveness/Readiness) for every pod.
-* **Isolation:** Banned the use of the `default` namespace; enforced functional namespacing (`dev`, `prod`, `monitoring`).
-* **Security Context:** Global ban on `privileged: true` containers and `NodePort` services to prevent unauthorized VPC exposure.
-
----
-
-## 🚦 Environment Management
-
-The repository is structured to manage environments via Terraform stages, ensuring no IP overlap for future peering.
-
-* **Dev (`10.10.0.0/20`):** Single-replica testing, optimized for developer velocity.
-* **Prod (`10.20.0.0/20`):** High-availability configuration with:
-    * **Pod Anti-Affinity:** Ensuring replicas are spread across different physical nodes.
-    * **Pod Disruption Budgets (PDB):** Protecting the app during GKE maintenance windows.
-    * **Network Endpoint Groups (NEGs):** Direct Load Balancer-to-Pod routing for lower latency.
-
----
-
-## ⚖️ Engineering Trade-offs
-
-* **GKE Standard vs. Autopilot:** I chose GKE Standard to maintain full control over node configurations. Autopilot restricts the use of eBPF drivers and custom security contexts required by Falco and CrowdSec for deep-system monitoring.
-* **Restricted Access:** All administrative dashboards (Grafana, Falco Sidekick) are restricted via **Tailscale VPN**. This ensures the management plane is never exposed to the public internet, even if a password is compromised.
-
----
-
-## 📂 Repository Structure
+Run `scripts/verify-infrastructure.sh` with Terraform 1.12.2 and kubeconform 0.7.0. Initialization downloads providers and skips the GCS backend. The script validates the configuration and Kubernetes manifests without cloud credentials. It also confirms that an invalid deployment is rejected.
 
 ```text
-├── .github/workflows   # DAST Scans, Terraform Sync, and App Deployments
-├── app/                # FastAPI Application & Pytest suite
-├── k8s/                # Multi-environment manifests
-│   ├── dev/            # ClusterIP, Readiness probes
-│   └── prod/           # Anti-Affinity, PDBs, and HA config
-├── terraform/          # Infrastructure as Code
-│   ├── stages/         # Env-specific vars (dev.tfvars, prod.tfvars)
-│   ├── assets/         # Kyverno YAMLs & Grafana dashboards
-│   └── *.tf            # GKE, VPC, Security, and Monitoring modules
-└── Makefile            # Local build and test orchestration
+Google Cloud project
+  VPC with pod and service IP ranges
+    GKE cluster
+      FastAPI pods and ClusterIP service
+  Artifact Registry for the FastAPI image
+```
+
+An actual deployment needs project billing and API access, the registry image, a GCS state bucket, DNS setup, and the integrations declared in `terraform/variables.tf`. Check cluster capacity, ingress, registry storage and log retention when estimating cost. Review the existing ECR resources and remote state before planning a migration.
+
+## Reproduce a rollout failure
+
+Run `scripts/demo-rollback.sh` with Docker, kind and kubectl. The script creates an isolated cluster, loads the FastAPI image, and checks the healthy rollout. It then breaks the readiness path, checks that the old replica stays available, and rolls back. It verifies `/health` on the recovered pod and deletes the cluster. The GitHub Actions workflow runs these steps and saves the log. This exercise uses kind. GKE routing and managed services require a separate deployment test.
+
+In a local run on Kubernetes 1.35.0, the broken rollout exceeded its 35-second progress deadline while the previous replica stayed ready. After the rollback, the restored deployment served `{"status":"OK"}` on `/health`.
+
+## Design choices
+
+| Area | Configuration |
+| --- | --- |
+| Network | Separate VPC secondary ranges for pods and services. Private nodes use Cloud NAT for outbound traffic. |
+| Identity | The cluster defines a Workload Identity pool. Review service-account bindings before attaching a workload to Google Cloud APIs. |
+| Updates | The development deployment has two replicas. The production example has three replicas, preferred pod anti-affinity and a disruption budget. |
+| Ingress | The production service opts into a GKE network endpoint group. Confirm the DNS target, ingress address and TLS configuration in the target project. |
+| Runtime policy | Terraform installs Kyverno and defines registry and service-type rules. Additional policy manifests under `terraform/policies/` can be evaluated separately. |
+| Monitoring | Prometheus retains metrics for ten days. The Loki object bucket has a 30-day lifecycle policy. |
+
+`terraform/stages/` contains example values. Existing ECR resources stay declared while their state is reviewed. Keep the local verification workflow separate from the workflows that provision infrastructure.
